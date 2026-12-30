@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ÇAKIR ESPORTS Antrenman Takibi</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--k:#000;--p:#17090b;--r:#e3101f;--y:#f4eded;--g:#a58f91;--c:#3b1519}
+*{box-sizing:border-box}body{margin:0;background:var(--k);color:var(--y);font:16px/1.5 Barlow,sans-serif;color-scheme:dark}
+main{max-width:620px;margin:auto;padding:0 14px 60px}
+header{display:flex;align-items:center;gap:12px;padding:18px 0;border-bottom:4px solid var(--r)}
+header img{width:54px;height:54px;object-fit:contain}
+h1,h2,summary{font-family:'Barlow Condensed',sans-serif;margin:0}h1{font-size:32px;flex:1;line-height:1}h2{font-size:24px;margin:26px 0 8px}
+input,select,textarea,button{font:inherit;width:100%;padding:11px;margin:5px 0;background:var(--p);color:var(--y);border:1px solid var(--c);border-radius:4px}
+button{background:var(--r);border:0;font-weight:600}header button{width:auto;background:var(--c)}
+details{border-bottom:1px solid var(--c)}summary{font-size:21px;padding:12px 0}
+.s{display:flex;flex-wrap:wrap;gap:7px;padding-bottom:12px}
+.s label{border:1px solid var(--c);border-radius:4px;padding:8px 11px}.s input{display:none}
+.s label:has(:checked){background:var(--r);border-color:var(--r)}
+.kart{background:var(--p);border-left:4px solid var(--r);padding:10px 12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.uyari{background:var(--r);border:0;font-weight:600}small{color:var(--g)}
+</style>
+</head>
+<body><main>
+<header><img src="logo.png" alt="" onerror="this.remove()"><h1>ÇAKIR ESPORTS</h1><button id="cik" hidden>Çıkış</button></header>
+<div id="app"></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// FIREBASE AYARLARINIZI BURAYA YAPIŞTIRIN
+const firebaseConfig = {
+  apiKey: "AIzaSyANPwp519pOtkpybpsR6H5uKW3hYKV6CiQ",
+  authDomain: "cakir-esports.firebaseapp.com",
+  projectId: "cakir-esports",
+  storageBucket: "cakir-esports.firebasestorage.app",
+  messagingSenderId: "664301000954",
+  appId: "1:664301000954:web:869d235a270ccd78815143"
+};
+
+const OYUNCULAR=['rexy','whiskeyy','waldo','genzo','vega','wanted'];
+const LISTE={
+'Bireysel antrenman':'Joystick antrenmanı,Spray kontrolü,M416 spray,AUG spray,Pompalı,Lazer ile spray,3x / 4x spray,Yakın mesafe aim,Uzak mesafe aim,Jiggle hareketi,Crouch spray,Refleks çalışması',
+'Arena / TDM':'1v1 TDM,2v2 WOW',
+'Oyun antrenmanı':'Rotasyon,End game,Clutch,1v2 / 1v3 / 1v4,Araç kullanımı,TeamSpeak izleme',
+'Takım antrenmanı':'Takım özel oda,Takım koordinasyonu,İletişim (call),Trade,Push koordinasyonu,Defans,Split,Bina savaşı,Alan tutma,Takım rotasyonu',
+'Oyun bilgisi ve analiz':'Harita analizi,Zone analizi,Rakip analizi,Profesyonel maç izleme,Kendi maçını izleme,Hata analizi,IGL karar analizi,Taktik çalışması'};
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const gun=(g=0)=>new Date(Date.now()-g*864e5).toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'});
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(), db=firebase.firestore();
+const al=async q=>(await q.get()).docs.map(d=>({id:d.id,...d.data()}));
+const hata=e=>alert('İşlem yapılamadı: '+e.message);
+
+$('#cik').onclick=()=>auth.signOut();
+auth.onAuthStateChanged(u=>{
+  $('#cik').hidden=!u;
+  if(!u)return giris();
+  const nick=u.email.split('@')[0];
+  (nick==='yonetim'?yonetim():oyuncu(nick)).catch(hata);
+});
+
+function giris(){
+  app.innerHTML=`<h2>Takım girişi</h2><form><input name="k" placeholder="Kullanıcı adı" autocapitalize="none" required><input name="s" type="password" placeholder="Şifre" required><button>Giriş yap</button></form>`;
+  app.querySelector('form').onsubmit=e=>{e.preventDefault();
+    const k=e.target.k.value.trim().replace(/[İIı]/g,'i').toLowerCase();
+    auth.signInWithEmailAndPassword(k+'@cakir.app',e.target.s.value).catch(()=>alert('Kullanıcı adı veya şifre yanlış.'));
+  };
+}
+
+async function duyuruHTML(sil){
+  const d=await al(db.collection('duyurular').orderBy('t','desc').limit(5));
+  return '<h2>Duyurular</h2>'+(d.map(x=>`<div class="kart">${esc(x.metin)}${sil?`<button data-sil="${x.id}">Duyuruyu sil</button>`:''}</div>`).join('')||'<small>Henüz duyuru yok.</small>');
+}
+const sayi=(ad,et,max=999)=>`<label>${et}<input name="${ad}" type="number" inputmode="numeric" min="0" max="${max}" value="0"></label>`;
+const yazi=(ad,et)=>`<label>${et}<textarea name="${ad}"></textarea></label>`;
+
+async function oyuncu(nick){
+  const benim=await al(db.collection('kayitlar').where('nick','==',nick));
+  const bugun=benim.find(x=>x.tarih===gun());
+  app.innerHTML=`<h2>${esc(nick.toUpperCase())}, ${gun()}</h2>
+  ${bugun?'<div class="kart">Bugünkü kaydın girildi. Tekrar kaydedersen güncellenir.</div>':'<div class="kart uyari">Bugünkü girişini henüz yapmadın.</div>'}
+  ${await duyuruHTML()}
+  <form id="f"><h2>Scrim</h2>
+  <label>Scrime girdin mi?<select name="scrim" required><option value="">Seç</option><option>Evet</option><option>Hayır</option></select></label>
+  ${sayi('mac','Scrim maç sayısı',50)}${sayi('kill','Scrim toplam kill')}${sayi('hasar','Scrim toplam hasar',999999)}${sayi('booyah','Kazanılan maç (WWCD)',50)}
+  <h2>Antrenman</h2>
+  ${Object.entries(LISTE).map(([b,l])=>`<details><summary>${b}</summary><div class="s">${l.split(',').map(m=>`<label><input type="checkbox" name="a" value="${m}">${m}</label>`).join('')}</div></details>`).join('')}
+  <h2>Günlük rapor</h2>
+  <label>Toplam antrenman süresi (dakika)<input name="sure" type="number" inputmode="numeric" min="0" max="1440" required></label>
+  ${sayi('toplam','Oynanan toplam maç')}
+  <label>Performansın (1-10)<input name="perf" type="number" inputmode="numeric" min="1" max="10" required></label>
+  <label>Antrenmana katılım<select name="katilim" required><option value="">Seç</option><option>Tam katılım</option><option>Kısmi katılım</option><option>Katılım sağlanmadı</option></select></label>
+  ${yazi('gelisen','Bugün geliştirdiğin yön')}${yazi('yanlis','Bugün yaptığın hatalar')}${yazi('yarin','Yarın odaklanacağın konu')}
+  <button>Günlük kaydı gönder</button></form>
+  <h2>Yönetime gizli bildirim</h2><small>Bunu yalnızca yönetim görür.</small>
+  <form id="g"><textarea name="m" required></textarea><button>Gizli olarak gönder</button></form>`;
+  const f=$('#f');
+  if(bugun){for(const [k,v] of Object.entries(bugun)){const el=f.elements[k];if(el&&k!=='a')el.value=v}
+    f.querySelectorAll('[name=a]').forEach(c=>c.checked=(bugun.a||[]).includes(c.value));}
+  f.onsubmit=async e=>{e.preventDefault();
+    const d=new FormData(f), k={...Object.fromEntries(d),a:d.getAll('a'),nick,tarih:gun()};
+    try{await db.doc(`kayitlar/${k.tarih}_${nick}`).set(k);alert('Günlük kaydın gönderildi.');await oyuncu(nick);scrollTo(0,0)}catch(x){hata(x)}};
+  $('#g').onsubmit=async e=>{e.preventDefault();
+    try{await db.collection('gizli').add({nick,tarih:gun(),metin:e.target.m.value,t:Date.now()});e.target.reset();alert('Yönetime gönderildi.')}catch(x){hata(x)}};
+}
+
+async function yonetim(secim=gun(),kac=7){
+  const son=await al(db.collection('kayitlar').where('tarih','>=',[gun(29),secim].sort()[0]));
+  const gizli=await al(db.collection('gizli').orderBy('t','desc').limit(30));
+  const gunluk=son.filter(x=>x.tarih===secim);
+  const eksik=OYUNCULAR.filter(n=>!gunluk.some(x=>x.nick===n));
+  const top=(l,k)=>l.reduce((t,x)=>t+(+x[k]||0),0);
+  app.innerHTML=`<h2>Günlük durum</h2><input type="date" id="t" value="${secim}" max="${gun()}">
+  <div class="kart ${eksik.length?'uyari':''}">${eksik.length?'Giriş yapmayan: '+eksik.join(', ').toUpperCase():'Herkes giriş yaptı.'}</div>
+  ${gunluk.map(x=>`<details><summary>${esc(x.nick.toUpperCase())}: scrim ${esc(x.scrim)}, ${+x.mac||0} maç</summary><div class="kart">Katılım: ${esc(x.katilim)}
+Süre: ${+x.sure||0} dk, toplam maç: ${+x.toplam||0}, performans: ${+x.perf||0}/10
+Kill: ${+x.kill||0}, hasar: ${+x.hasar||0}, WWCD: ${+x.booyah||0}
+Yapılanlar: ${esc((x.a||[]).join(', ')||'yok')}
+Geliştirdiği: ${esc(x.gelisen)}
+Hatalar: ${esc(x.yanlis)}
+Yarın: ${esc(x.yarin)}</div></details>`).join('')}
+  <h2>Rapor</h2><select id="r"><option value="7">Haftalık (son 7 gün)</option><option value="30">Aylık (son 30 gün)</option></select>
+  ${OYUNCULAR.map(n=>{const l=son.filter(x=>x.nick===n&&x.tarih>=gun(kac-1)&&x.tarih<=gun());const m=top(l,'mac');
+    return `<div class="kart"><b>${n.toUpperCase()}</b>
+Giriş: ${l.length}/${kac} gün, scrim günü: ${l.filter(x=>x.scrim==='Evet').length}
+Scrim maçı: ${m}, kill: ${top(l,'kill')}, maç başı kill: ${m?(top(l,'kill')/m).toFixed(1):0}
+Hasar: ${top(l,'hasar')}, WWCD: ${top(l,'booyah')}
+Antrenman: ${top(l,'sure')} dk, ort. performans: ${l.length?(top(l,'perf')/l.length).toFixed(1):'-'}</div>`}).join('')}
+  <h2>Gizli bildirimler</h2>${gizli.map(x=>`<div class="kart"><b>${esc(x.nick.toUpperCase())}</b> <small>${esc(x.tarih)}</small>
+${esc(x.metin)}</div>`).join('')||'<small>Bildirim yok.</small>'}
+  ${await duyuruHTML(true)}
+  <form id="d"><textarea name="m" placeholder="Takıma duyurun" required></textarea><button>Duyuruyu yayınla</button></form>`;
+  $('#r').value=kac;
+  const yenile=()=>yonetim($('#t').value||gun(),+$('#r').value).catch(hata);
+  $('#t').onchange=$('#r').onchange=yenile;
+  $('#d').onsubmit=e=>{e.preventDefault();db.collection('duyurular').add({metin:e.target.m.value,t:Date.now()}).then(yenile,hata)};
+  app.querySelectorAll('[data-sil]').forEach(b=>b.onclick=()=>db.doc('duyurular/'+b.dataset.sil).delete().then(yenile,hata));
+}
+</script>
+</body>
+</html>
